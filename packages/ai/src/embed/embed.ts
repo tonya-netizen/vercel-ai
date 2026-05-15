@@ -193,13 +193,17 @@ export async function embed({
         return {
           embedding,
           usage,
-          warnings: modelResponse.warnings,
+          warnings: modelResponse.warnings ?? [],
           providerMetadata: modelResponse.providerMetadata,
           response: modelResponse.response,
         };
       });
 
-    logWarnings({ warnings, provider: model.provider, model: model.modelId });
+    logWarnings({
+      warnings: warnings ?? [],
+      provider: model.provider,
+      model: model.modelId,
+    });
 
     await notify({
       event: {
@@ -221,7 +225,7 @@ export async function embed({
       value,
       embedding,
       usage,
-      warnings,
+      warnings: warnings ?? [],
       providerMetadata,
       response,
     });
