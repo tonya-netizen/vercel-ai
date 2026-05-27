@@ -2948,6 +2948,33 @@ describe('convertToModelMessages', () => {
         `);
       });
 
+      it('should not emit empty assistant message when data-only block precedes step-start', async () => {
+        const result = await convertToModelMessages([
+          {
+            role: 'assistant',
+            parts: [
+              { type: 'data-url', data: { url: 'https://example.com' } },
+              { type: 'step-start' },
+              { type: 'text', text: 'Hello' },
+            ],
+          },
+        ]);
+
+        expect(result).toMatchInlineSnapshot(`
+          [
+            {
+              "content": [
+                {
+                  "text": "Hello",
+                  "type": "text",
+                },
+              ],
+              "role": "assistant",
+            },
+          ]
+        `);
+      });
+
       it('should selectively convert data parts', async () => {
         const result = await convertToModelMessages<
           UIMessage<
