@@ -1284,10 +1284,30 @@ export class WorkflowAgent<
     // This mirrors how stream-text.ts handles tool-approval-response parts:
     // approved tools are executed, denied tools get denial results, and
     // approval parts are stripped from the messages.
+    //
+    // Provider-executed tool approvals (e.g. MCP via Responses API) cannot
+    // be resolved locally — the provider owns execution. For those we keep
+    // both the `tool-approval-request` and `tool-approval-response` parts in
+    // the messages so the provider sees the approval on the next call. Only
+    // local approvals are executed and stripped here.
     const { approvedToolApprovals, deniedToolApprovals } =
       collectToolApprovalsFromMessages(prompt.messages);
 
-    if (approvedToolApprovals.length > 0 || deniedToolApprovals.length > 0) {
+    const localApprovedToolApprovals = approvedToolApprovals.filter(
+      a => !a.providerExecuted,
+    );
+    const localDeniedToolApprovals = deniedToolApprovals.filter(
+      a => !a.providerExecuted,
+    );
+    const localApprovalIds = new Set<string>([
+      ...localApprovedToolApprovals.map(a => a.approvalId),
+      ...localDeniedToolApprovals.map(a => a.approvalId),
+    ]);
+
+    if (
+      localApprovedToolApprovals.length > 0 ||
+      localDeniedToolApprovals.length > 0
+    ) {
       const _toolResultMessages: ModelMessage[] = [];
       const toolResultContent: Array<{
         type: 'tool-result';
@@ -1300,7 +1320,7 @@ export class WorkflowAgent<
       }> = [];
 
       // Execute approved tools
-      for (const approval of approvedToolApprovals) {
+      for (const approval of localApprovedToolApprovals) {
         const tool = (this.tools as ToolSet)[approval.toolName];
         if (tool && typeof tool.execute === 'function') {
           try {
@@ -1385,7 +1405,7 @@ export class WorkflowAgent<
       }
 
       // Create denial results for denied tools
-      for (const denial of deniedToolApprovals) {
+      for (const denial of localDeniedToolApprovals) {
         toolResultContent.push({
           type: 'tool-result' as const,
           toolCallId: denial.toolCallId,
@@ -1397,19 +1417,26 @@ export class WorkflowAgent<
         });
       }
 
-      // Strip approval parts from messages and inject tool results
+      // Strip approval parts that we processed locally; preserve everything
+      // else (provider-executed approvals, plus any unmatched/orphan request
+      // parts) so the next call to `convertToLanguageModelPrompt` can forward
+      // them to the provider.
       const cleanedMessages: ModelMessage[] = [];
       for (const msg of prompt.messages) {
         if (msg.role === 'assistant' && Array.isArray(msg.content)) {
           const filtered = (msg.content as any[]).filter(
-            (p: any) => p.type !== 'tool-approval-request',
+            (p: any) =>
+              p.type !== 'tool-approval-request' ||
+              !localApprovalIds.has(p.approvalId),
           );
           if (filtered.length > 0) {
             cleanedMessages.push({ ...msg, content: filtered });
           }
         } else if (msg.role === 'tool') {
           const filtered = (msg.content as any[]).filter(
-            (p: any) => p.type !== 'tool-approval-response',
+            (p: any) =>
+              p.type !== 'tool-approval-response' ||
+              !localApprovalIds.has(p.approvalId),
           );
           if (filtered.length > 0) {
             cleanedMessages.push({ ...msg, content: filtered });
@@ -1438,7 +1465,7 @@ export class WorkflowAgent<
           .map(r => ({
             toolCallId: r.toolCallId,
             toolName: r.toolName,
-            input: approvedToolApprovals.find(
+            input: localApprovedToolApprovals.find(
               a => a.toolCallId === r.toolCallId,
             )?.input,
             output: 'value' in r.output ? r.output.value : undefined,
@@ -2608,6 +2635,16 @@ interface CollectedApproval {
   input: unknown;
   approvalId: string;
   reason?: string;
+  /**
+   * Whether the original tool call is provider-executed.
+   *
+   * Sourced from the `tool-call` part rather than the `tool-approval-response`
+   * part: the tool-call's flag is what the provider declared, while the
+   * response part's `providerExecuted` is metadata the UI carries and may
+   * disagree. Matches the discriminator used by `stream-text.ts`
+   * (`packages/ai/src/generate-text/stream-text.ts:1335`).
+   */
+  providerExecuted: boolean;
 }
 
 /**
@@ -2632,7 +2669,7 @@ function collectToolApprovalsFromMessages(messages: ModelMessage[]): {
   // Gather tool calls from assistant messages
   const toolCallsByToolCallId: Record<
     string,
-    { toolName: string; input: unknown }
+    { toolName: string; input: unknown; providerExecuted: boolean }
   > = {};
   for (const message of messages) {
     if (message.role === 'assistant' && Array.isArray(message.content)) {
@@ -2641,6 +2678,7 @@ function collectToolApprovalsFromMessages(messages: ModelMessage[]): {
           toolCallsByToolCallId[part.toolCallId] = {
             toolName: part.toolName,
             input: part.input ?? part.args,
+            providerExecuted: part.providerExecuted === true,
           };
         }
       }
@@ -2697,6 +2735,7 @@ function collectToolApprovalsFromMessages(messages: ModelMessage[]): {
       input: toolCall.input,
       approvalId: response.approvalId,
       reason: response.reason,
+      providerExecuted: toolCall.providerExecuted,
     };
 
     if (response.approved) {
