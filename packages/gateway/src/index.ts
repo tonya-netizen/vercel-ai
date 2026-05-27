@@ -24,6 +24,7 @@ export {
   createGateway as createGatewayProvider,
   gateway,
 } from './gateway-provider';
+export { gatewayTools } from './gateway-tools';
 export type {
   GatewayProvider,
   GatewayProviderSettings,
