@@ -178,6 +178,8 @@ export class ToolLoopAgent<
     experimental_onStepStart,
     onToolExecutionStart,
     onToolExecutionEnd,
+    experimental_onToolCallStart,
+    experimental_onToolCallFinish,
     onStepFinish,
     onFinish,
     ...options
@@ -208,10 +210,12 @@ export class ToolLoopAgent<
       onToolExecutionStart: mergeCallbacks(
         this.settings.onToolExecutionStart,
         onToolExecutionStart,
+        experimental_onToolCallStart,
       ),
       onToolExecutionEnd: mergeCallbacks(
         this.settings.onToolExecutionEnd,
         onToolExecutionEnd,
+        experimental_onToolCallFinish,
       ),
       onStepFinish: mergeCallbacks(this.settings.onStepFinish, onStepFinish),
       onFinish: mergeCallbacks(this.settings.onFinish, onFinish),
@@ -235,6 +239,8 @@ export class ToolLoopAgent<
     experimental_onStepStart,
     onToolExecutionStart,
     onToolExecutionEnd,
+    experimental_onToolCallStart,
+    experimental_onToolCallFinish,
     onStepFinish,
     onFinish,
     ...options
@@ -266,10 +272,12 @@ export class ToolLoopAgent<
       onToolExecutionStart: mergeCallbacks(
         this.settings.onToolExecutionStart,
         onToolExecutionStart,
+        experimental_onToolCallStart,
       ),
       onToolExecutionEnd: mergeCallbacks(
         this.settings.onToolExecutionEnd,
         onToolExecutionEnd,
+        experimental_onToolCallFinish,
       ),
       onStepFinish: mergeCallbacks(this.settings.onStepFinish, onStepFinish),
       onFinish: mergeCallbacks(this.settings.onFinish, onFinish),
