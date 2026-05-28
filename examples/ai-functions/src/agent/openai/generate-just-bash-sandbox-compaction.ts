@@ -7,8 +7,8 @@ import {
 } from 'ai';
 import { run } from '../../lib/run';
 import { anthropic } from '@ai-sdk/anthropic';
-import { JustBashSandbox } from '../../sandbox/just-bash-sandbox';
-import { Sandbox } from 'just-bash';
+import { createJustBashSandbox } from '@ai-sdk/sandbox-just-bash';
+import { OverlayFs, Sandbox } from 'just-bash';
 import { openai } from '@ai-sdk/openai';
 
 const COMPACTION_THRESHOLD = 8000;
@@ -39,16 +39,20 @@ const compactMessages: PrepareStepFunction<{
 };
 
 run(async () => {
-  const sandbox = new JustBashSandbox(
-    await Sandbox.create({ overlayRoot: process.cwd() }),
-  );
+  const overlay = new OverlayFs({ root: process.cwd() });
+  const handle = await createJustBashSandbox({
+    sandbox: await Sandbox.create({
+      fs: overlay,
+      cwd: overlay.getMountPoint(),
+    }),
+  }).create();
 
   const result = await generateText({
     model: openai('gpt-5.5'),
     instructions:
-      'You have access to a filesystem. Details: ' + sandbox.description,
+      'You have access to a filesystem. Details: ' + handle.session.description,
     prompt: 'Read every .ts file in this directory',
-    experimental_sandbox: sandbox,
+    experimental_sandbox: handle.session,
     tools: {
       bash: anthropic.tools.bash_20250124(),
     },

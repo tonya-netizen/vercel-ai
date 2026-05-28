@@ -1,0 +1,73 @@
+import type { FlexibleSchema, ToolSet } from '@ai-sdk/provider-utils';
+import type { HarnessV1Bootstrap } from './harness-v1-bootstrap';
+import type { HarnessV1StartOptions } from './harness-v1-call-options';
+import type { HarnessV1Session } from './harness-v1-session';
+
+/**
+ * Versioned specification for a harness adapter — the integration point for
+ * one third-party coding-agent runtime (Claude Code, Codex, …).
+ *
+ * Modelled after `LanguageModelV4`: a tagged spec version, a small set of
+ * descriptive fields, and one entry-point method (`doStart`) that yields a
+ * session. There is intentionally no static "capabilities" object —
+ * optional features are signalled by the presence or absence of optional
+ * methods on the session and prompt-control handle. Adapters that cannot
+ * satisfy a request (no sandbox provided, detach not supported, …) throw
+ * `HarnessCapabilityUnsupportedError` from the method that needs the
+ * capability.
+ */
+export type HarnessV1<TBuiltinTools extends ToolSet = ToolSet> = {
+  /**
+   * Spec version this adapter implements. Always the literal `'harness-v1'`.
+   */
+  readonly specificationVersion: 'harness-v1';
+
+  /**
+   * Stable identifier for this harness, used as the key inside
+   * `HarnessV1Metadata` objects. Conventionally a kebab-case slug matching
+   * the package name (`'claude-code'`, `'codex'`).
+   */
+  readonly harnessId: string;
+
+  /**
+   * Tools the adapter's underlying runtime exposes natively, as a `ToolSet`
+   * keyed by what the bridge emits on `tool-call` events
+   * (`commonName ?? nativeName`). Each entry is a `HarnessV1BuiltinTool`
+   * (a `Tool` plus harness-specific `nativeName` / `commonName` metadata).
+   *
+   * The agent merges this with consumer-supplied user tools when validating
+   * inbound tool calls and when typing the consumer-facing stream.
+   */
+  readonly builtinTools: TBuiltinTools;
+
+  /**
+   * Optional schema for the payload returned by
+   * `HarnessV1Session.doDetach`. When present, the adapter promises that
+   * exported state validated by this schema can be re-imported in a future
+   * `doStart({ resumeFrom })` call. Hosts use this to persist and re-hydrate
+   * resume payloads safely.
+   */
+  readonly resumeStateSchema?: FlexibleSchema<unknown>;
+
+  /**
+   * Optional bootstrap recipe. When defined, the harness session manager
+   * computes a stable identity from the recipe, passes it (along with a
+   * one-time recipe-application hook) to the sandbox provider, and applies
+   * the recipe idempotently after the provider returns the handle.
+   *
+   * Adapters with no sandbox needs omit this. Adapters that need to install
+   * deps or ship bridge files into the sandbox declare them here so the
+   * provider can cache the result across sessions via snapshots when
+   * supported.
+   */
+  readonly getBootstrap?: (options?: {
+    abortSignal?: AbortSignal;
+  }) => PromiseLike<HarnessV1Bootstrap>;
+
+  /**
+   * Start a fresh session (or reattach via `resumeFrom`). The host then
+   * issues prompts against the returned session, ending with `doStop` or
+   * `doDetach`.
+   */
+  doStart(options: HarnessV1StartOptions): PromiseLike<HarnessV1Session>;
+};

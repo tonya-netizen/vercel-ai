@@ -133,6 +133,21 @@
     },
     {
       "path": "../../packages/xai"
+    },
+    {
+      "path": "../../packages/harness"
+    },
+    {
+      "path": "../../packages/harness-claude-code"
+    },
+    {
+      "path": "../../packages/harness-codex"
+    },
+    {
+      "path": "../../packages/sandbox-vercel"
+    },
+    {
+      "path": "../../packages/sandbox-just-bash"
     }
   ]
 }
